@@ -245,7 +245,7 @@ const stamp=d=>`${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}T${pa
 const DEF={biz:{name:'Loket Studio',ssm:'',phone:'018-4729937',email:'',ig:'',address:'Langkawi, Kedah\nMalaysia'},
  bank:{name:'',holder:'',acc:''},depositPct:30,prefix:'LKT',
  eventTypes:'Perkahwinan\nTunang\nHari Lahir\nMajlis Persendirian\nAnnual Dinner\nMajlis Penghargaan\nPelancaran Produk\nPersidangan\nProgram Kerajaan\nAcara Syarikat\nMajlis Sekolah\nKolej / Universiti\nLain-lain',
- terms:'"Cetakan tanpa had" tertakluk kepada tempoh sesi dan kapasiti mesin.\nDeposit tempahan perlu dibayar untuk mengesahkan tarikh.\nBaki bayaran perlu dijelaskan sebelum hari majlis.\nDeposit tidak dikembalikan sekiranya tempahan dibatalkan.\nPertukaran tarikh tertakluk kepada kekosongan.',
+ terms:'',
  packages:[
   {id:'w1',cat:'Wedding & Private Events',name:'The Little Moment',price:399,was:0,hours:2,items:'Sesi bergambar tanpa had\nCetakan sehingga 100 strip 2x6\nCustom photo template\nSalinan digital melalui QR\nBackdrop standard'},
   {id:'w2',cat:'Wedding & Private Events',name:'The Keepsake',price:599,was:699,hours:3,items:'Sesi bergambar tanpa had\nCetakan strip 2x6 tanpa had\nCustom photo template\nSalinan digital melalui QR\nGaleri digital selepas majlis\nPilihan backdrop dan aksesori'},
@@ -259,7 +259,8 @@ const DEF={biz:{name:'Loket Studio',ssm:'',phone:'018-4729937',email:'',ig:'',ad
 
 let S=clone(DEF),BK=[],view='new',filt='up',SD=null;
 const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-const merge=c=>({...clone(DEF),...c,biz:{...DEF.biz,...(c.biz||{})},bank:{...DEF.bank,...(c.bank||{})}});
+const OLDT=['"Cetakan tanpa had" tertakluk','Deposit diperlukan untuk mengesahkan tarikh tempahan.'];
+const merge=c=>({...clone(DEF),...c,...(OLDT.some(t=>String(c.terms||'').startsWith(t))?{terms:''}:{}),biz:{...DEF.biz,...(c.biz||{})},bank:{...DEF.bank,...(c.bank||{})}});
 {const c=ls.get('loket.cfg');if(c)S=merge(c);const b=ls.get('loket.bk');if(Array.isArray(b))BK=b}
 const cache=()=>{ls.set('loket.cfg',S);ls.set('loket.bk',BK)};
 const setSync=(t,ok)=>{$('#sync').innerHTML=`<i style="background:${ok?'#7FD6A4':'#C9A35A'}"></i><span>${esc(t)}</span>`};
@@ -402,10 +403,11 @@ function pdf(b){const J=window.jspdf&&window.jspdf.jsPDF;if(!J){toast('Pustaka P
  // totals
  y+=20;{let by2=y;if(S.bank.acc||S.bank.name){col(INK);f(10,'bold');T('Butiran Pembayaran',L,by2);by2+=15;f(9);col(MUTE);[['Nama Akaun',S.bank.holder],['Bank',S.bank.name],['No. Akaun',S.bank.acc]].filter(x=>x[1]).forEach(([k,v])=>{T(`${k}: ${v}`,L,by2);by2+=12})}var bankEnd=by2}
  const tl=(k,v,bold)=>{col(bold?INK:MUTE);f(10,bold?'bold':'normal');T(k,462,y,{align:'right'});col(INK);T(v,R-12,y,{align:'right'});y+=17};
- tl('Subjumlah:',RM(c.sub));if(b.discount)tl('Diskaun:','-'+RM(b.discount));tl('Jumlah:',RM(c.total),true);if(c.depReq)tl('Deposit:',RM(c.depReq));
- (b.payments||[]).forEach(p=>tl(`${p.kind==='deposit'?'Deposit diterima':'Bayaran'} ${sDate(p.date)} (${p.method}):`,'-'+RM(p.amount)));
+ tl('Subjumlah:',RM(c.sub));if(b.discount)tl('Diskaun:','-'+RM(b.discount));tl('Jumlah:',RM(c.total),true);if(c.depReq&&!(b.payments||[]).some(p=>p.kind==='deposit'))tl('Deposit:',RM(c.depReq));
+ (b.payments||[]).forEach(p=>tl(`${p.kind==='deposit'?'Deposit diterima':'Bayaran baki'} ${sDate(p.date)} (${p.method}):`,'-'+RM(p.amount)));
  y+=2;doc.setFillColor(...GOLD);doc.rect(300,y-12,R-300,26,'F');col([42,5,8]);f(11,'bold');T('Baki Perlu Dibayar (MYR):',462,y+5,{align:'right'});T(RM(c.balance),R-12,y+5,{align:'right'});y+=30;
- if(!b.cancelled&&c.paid<c.depReq){col(MUTE);f(8.5);T(`Deposit ${RM(c.depReq)} perlu dibayar untuk mengesahkan tarikh.`,R-12,y,{align:'right'});y+=14}
+ if(!b.cancelled&&c.total>0&&c.balance<=0){doc.setTextColor(30,125,79);f(9,'bold');T('LUNAS · Telah dibayar sepenuhnya. Terima kasih!',R-12,y,{align:'right'});y+=14}
+ else if(!b.cancelled&&c.paid<c.depReq){col(MUTE);f(8.5);T(`Deposit ${RM(c.depReq)} perlu dibayar untuk mengesahkan tarikh.`,R-12,y,{align:'right'});y+=14}
  // notes
  y=Math.max(y,bankEnd)+16;{const tl2=String(S.terms||'').split('\n').filter(Boolean).length,need=(tl2?15+tl2*14:0)+(b.event.notes?40:0);if(y+need>H-54){doc.addPage();y=60}}
  const terms=String(S.terms||'').split('\n').filter(Boolean);
@@ -435,8 +437,8 @@ function detail(b){CUR=b;const c=calc(b),[st,cl]=status(b);
  <dt>Majlis</dt><dd>${esc(b.event.type)}</dd><dt>Tarikh</dt><dd>${esc(fDate(b.event.date))}</dd><dt>Masa</dt><dd>${esc(fTime(b.event.start))}${b.event.hours?` · ${esc(b.event.hours)} jam`:''}</dd>
  <dt>Lokasi</dt><dd>${esc(b.event.venue||'—')}</dd><dt>Pakej</dt><dd>${esc(b.pkg?.name||'—')}${(b.addons||[]).map(a=>`<br><span style="color:var(--mute)">+ ${esc(a.name)} × ${a.qty}</span>`).join('')}</dd>
  ${b.event.notes?`<dt>Catatan</dt><dd>${esc(b.event.notes)}</dd>`:''}<dt>Kalendar</dt><dd>${b.calId?'<span class="ok">Automatik ✓</span>':b.cal?'<span class="ok">Sudah ditanda</span>':'Belum ditanda'}</dd></dl>
- <div class="ln t" style="margin-top:0"><span>Jumlah</span><span>${RM(c.total)}</span></div>${c.depReq?`<div class="ln m"><span>Deposit</span><span>${RM(c.depReq)}</span></div>`:''}
- ${(b.payments||[]).map((p,i)=>`<div class="ln m"><span>${p.kind==='deposit'?'Deposit · ':''}${esc(sDate(p.date))} · ${esc(p.method)} <button class="btn bad" style="min-height:28px;padding:0 6px;font-size:13px" data-x="rmpay" data-i="${i}">padam</button></span><span>−${RM(p.amount)}</span></div>`).join('')}
+ <div class="ln t" style="margin-top:0"><span>Jumlah</span><span>${RM(c.total)}</span></div>${c.depReq&&!(b.payments||[]).some(p=>p.kind==='deposit')?`<div class="ln m"><span>Deposit</span><span>${RM(c.depReq)}</span></div>`:''}
+ ${(b.payments||[]).map((p,i)=>`<div class="ln m"><span>${p.kind==='deposit'?'Deposit · ':'Bayaran baki · '}${esc(sDate(p.date))} · ${esc(p.method)} <button class="btn bad" style="min-height:28px;padding:0 6px;font-size:13px" data-x="rmpay" data-i="${i}">padam</button></span><span>−${RM(p.amount)}</span></div>`).join('')}
  <div class="bal"><span>Baki</span><span>${RM(c.balance)}</span></div>
  <div id="payf" hidden><div class="row"><label>Jenis<select id="p-k"><option value="deposit"${c.paid<c.depReq?' selected':''}>Deposit</option><option value=""${c.paid>=c.depReq?' selected':''}>Bayaran baki</option></select></label><label>Jumlah (RM)<input id="p-amt" type="number" min="0" inputmode="decimal" value="${(c.paid<c.depReq?c.depReq-c.paid:c.balance)||''}"></label>
   <label>Kaedah<select id="p-m"><option>Pindahan bank</option><option>DuitNow QR</option><option>Tunai</option></select></label><label>Tarikh<input id="p-d" type="date" value="${today()}"></label></div>
